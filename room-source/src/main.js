@@ -5,7 +5,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import "./style.css";
+import { createStudio } from "./cottage/studio.js";
 
 const canvas = document.querySelector("#room-canvas");
 const progressLabel = document.querySelector("#loading-progress");
@@ -292,7 +292,7 @@ const FOOD_GALLERY_ITEMS = [
 ];
 
 const WINDOW_WEATHER_STATES = [
-  { key: "day", label: "白天阳光", hemisphere: 2.35, sun: 4.1, fill: 19, warm: 13, exposure: 1.08, roomShade: 1, starEmissive: 1.5, starPoint: 1.0, glow: 1.0, colors: [0xffead3, 0xb9b8ec, 0xffcda7] },
+  { key: "day", label: "白天阳光", hemisphere: 1.96, sun: 3.28, fill: 16, warm: 14, exposure: 1.02, roomShade: 1, starEmissive: 1.5, starPoint: 1.0, glow: 1.0, colors: [0xffead3, 0xb9b8ec, 0xffcda7] },
   { key: "sunset", label: "黄昏", hemisphere: 1.35, sun: 2.5, fill: 9.5, warm: 20, exposure: 0.98, roomShade: 0.78, starEmissive: 1.9, starPoint: 1.35, glow: 1.30, colors: [0xff9b69, 0xb99bd8, 0xff8a58] },
   { key: "night", label: "夜晚星空", hemisphere: 0.34, sun: 0.16, fill: 1.25, warm: 1.8, exposure: 0.78, roomShade: 0.30, starEmissive: 3.35, starPoint: 3.8, glow: 1.85, colors: [0xaebeff, 0x7784c7, 0xf2a864] },
   { key: "rain", label: "雨天玻璃", hemisphere: 0.78, sun: 0.42, fill: 6.5, warm: 4.5, exposure: 0.86, roomShade: 0.56, starEmissive: 1.35, starPoint: 0.82, glow: 0.78, colors: [0xb9ccdc, 0x8ca9c3, 0xd1a99a] },
@@ -322,6 +322,7 @@ function setLoadingProgress(value) {
   latestLoadingProgress = safeValue;
   progressLabel.textContent = `${safeValue}%`;
   progressFill.style.width = `${safeValue}%`;
+  window.dispatchEvent(new CustomEvent("studio-progress", { detail: safeValue }));
 }
 
 function updateCriticalAssetProgress(key, progress) {
@@ -424,10 +425,11 @@ roomAudio.addEventListener("ended", () => loadMusicTrack(currentMusicTrack + 1, 
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(29, innerWidth / innerHeight, 0.1, 120);
-const panoramaCameraTarget = new THREE.Vector3(0, 2.25, -0.70);
+const panoramaCameraTarget = new THREE.Vector3(-.65, 1.65, 3.65);
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
 
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+const pixelRatio = () => Math.min(devicePixelRatio, 1.8, Math.sqrt(2800000 / (innerWidth * innerHeight)));
+renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -797,7 +799,7 @@ function createComputerWelcomeTexture() {
   context.fillText("HOW TO MOVE", 86, 472);
   context.fillStyle = "#6f5b78";
   context.font = "600 19px 'Microsoft YaHei', sans-serif";
-  context.fillText("拖动旋转  ·  滚轮缩放", 86, 511);
+  context.fillText("拖动环顾  ·  切换全景", 86, 511);
   context.fillText("点击物件，触发互动", 86, 540);
 
   context.textAlign = "left";
@@ -809,7 +811,7 @@ function createComputerWelcomeTexture() {
   context.fillText("电脑里的一分钟", 468, 230);
   context.fillStyle = "#806e88";
   context.font = "500 23px 'Microsoft YaHei', sans-serif";
-  context.fillText("点击电脑靠近，再点击一次开始播放。", 470, 292);
+  context.fillText("点击电脑靠近并播放，再次点击暂停。", 470, 292);
   context.strokeStyle = "rgba(101,78,115,.14)";
   context.lineWidth = 2;
   context.beginPath();
@@ -858,7 +860,7 @@ function styleComputerWelcomeScreen(room) {
   const display = new THREE.Mesh(
     new THREE.PlaneGeometry(displayWidth, displayHeight),
     new THREE.MeshBasicMaterial({
-      color: 0x15121d,
+      map: createComputerWelcomeTexture(),
       toneMapped: false,
     }),
   );
@@ -866,7 +868,6 @@ function styleComputerWelcomeScreen(room) {
   display.position.set(screenCenter.x, screenCenter.y, screenBounds.max.z + 0.006);
   screen.add(display);
   computerWelcomeDisplay = display;
-  ensureComputerVideo();
 }
 
 function showComputerVideoStatus(message, duration = 0) {
@@ -943,7 +944,10 @@ function ensureComputerVideo() {
     computerVideoTexture.generateMipmaps = false;
     computerVideoTexture.anisotropy = 1;
   }
-  computerWelcomeDisplay.material.map = computerVideoTexture;
+  if (computerWelcomeDisplay.material.map !== computerVideoTexture) {
+    computerWelcomeDisplay.material.map?.dispose();
+    computerWelcomeDisplay.material.map = computerVideoTexture;
+  }
   computerWelcomeDisplay.material.color.set(0xffffff);
   computerWelcomeDisplay.material.needsUpdate = true;
   return computerVideoElement;
@@ -2597,8 +2601,8 @@ function createCornerShelfAndMirror(room) {
 
   const mirrorSurface = new Reflector(new THREE.ShapeGeometry(createArchShape(mirrorWidth, mirrorHeight, 0.105)), {
     clipBias: 0.004,
-    textureWidth: Math.min(1024, Math.floor(innerWidth * devicePixelRatio)),
-    textureHeight: Math.min(1024, Math.floor(innerHeight * devicePixelRatio)),
+    textureWidth: Math.min(640, Math.floor(innerWidth * devicePixelRatio)),
+    textureHeight: Math.min(640, Math.floor(innerHeight * devicePixelRatio)),
     color: 0xcfd8e4,
     multisample: 4,
   });
@@ -2696,6 +2700,7 @@ sun.shadow.camera.bottom = -10;
 sun.shadow.camera.near = 0.5;
 sun.shadow.camera.far = 45;
 sun.shadow.bias = -0.00035;
+sun.shadow.normalBias = .018;
 sun.shadow.radius = 5;
 scene.add(sun);
 
@@ -2794,11 +2799,14 @@ function createWindowWeatherTexture(state) {
 }
 
 function updateWindowWeatherTexture(state) {
-  windowWeatherTexture?.dispose();
-  windowWeatherTexture = createWindowWeatherTexture(state);
+  if (windowWeatherTexture?.name !== state.key) {
+    windowWeatherTexture?.dispose();
+    windowWeatherTexture = createWindowWeatherTexture(state);
+    windowWeatherTexture.name = state.key;
+  }
   windowGlassMeshes.forEach((mesh) => {
     mesh.material.map = windowWeatherTexture;
-    mesh.material.opacity = state.key === "rain" ? 0.88 : 0.76;
+    mesh.material.opacity = state.key === "rain" ? 0.88 : studio.walking ? (state.key === "night" ? .58 : .12) : .76;
     mesh.material.needsUpdate = true;
   });
 }
@@ -2840,6 +2848,7 @@ function setWindowWeatherState(index, announce = true) {
   windowWeatherIndex = (index + WINDOW_WEATHER_STATES.length) % WINDOW_WEATHER_STATES.length;
   const state = WINDOW_WEATHER_STATES[windowWeatherIndex];
   roomIsNight = state.key === "night";
+  studio.weather(state.key);
   const duration = reducedMotion ? 0 : 0.9;
   const lightTargets = [[hemisphere, state.hemisphere], [sun, state.sun], [fill, state.fill], [warm, state.warm]];
   lightTargets.forEach(([light, intensity]) => {
@@ -3216,6 +3225,7 @@ function handleReceiptPrinterClick() {
 
 function returnToPanorama() {
   if (!roomModel) return;
+  studio.view(false);
   setContactOpen(false);
   closePhotoViewer();
   closeProfileCardViewer();
@@ -3226,10 +3236,9 @@ function returnToPanorama() {
   gsap.killTweensOf(camera.position);
   gsap.killTweensOf(controls.target);
   gsap.killTweensOf(camera);
-  const mobile = innerWidth < 700;
-  const panoramaPosition = new THREE.Vector3(...(mobile ? [19.5, 13.2, 24.5] : [16.8, 11.1, 21.5]));
-  const panoramaFov = mobile ? 38 : 29;
-  const duration = reducedMotion ? 0 : 0.85;
+  const {position: panoramaPosition, fov: panoramaFov} = panoramaPose();
+  updateWindowWeatherTexture(WINDOW_WEATHER_STATES[windowWeatherIndex]);
+  const duration = reducedMotion || document.querySelector(".room-shell").inert ? 0 : 0.85;
   controls.enabled = false;
   controls.minDistance = 8.5;
   controls.maxAzimuthAngle = 1.38;
@@ -3366,6 +3375,7 @@ const zoomPlaneNormal = new THREE.Vector3();
 canvas.addEventListener(
   "wheel",
   (event) => {
+    if (studio.walking) return;
     hideComputerFullscreenDuringNavigation();
     leaveComputerViewForNavigation();
     event.preventDefault();
@@ -3404,10 +3414,21 @@ canvas.addEventListener(
   { passive: false },
 );
 
+function panoramaPose() {
+  // Fit the deck and mailbox as well as the walls in narrow portrait windows.
+  const fov = THREE.MathUtils.clamp(31 / camera.aspect, 30, 58);
+  const halfHeight = Math.max(12.4, 15.45 / camera.aspect);
+  const distance = halfHeight / Math.tan(THREE.MathUtils.degToRad(fov / 2)) + 3;
+  controls.maxDistance = Math.max(70, distance + 6);
+  camera.far = Math.max(120, distance + 35);
+  const position = new THREE.Vector3(.48,.51,.77).setLength(distance).add(panoramaCameraTarget);
+  return {position, fov};
+}
+
 function setCameraForViewport() {
-  const mobile = innerWidth < 700;
-  camera.fov = mobile ? 38 : 29;
-  camera.position.set(...(mobile ? [19.5, 13.2, 24.5] : [16.8, 11.1, 21.5]));
+  const pose = panoramaPose();
+  camera.fov = pose.fov;
+  camera.position.copy(pose.position);
   controls.target.copy(panoramaCameraTarget);
   camera.updateProjectionMatrix();
 }
@@ -3416,6 +3437,37 @@ setCameraForViewport();
 controls.update();
 
 const loader = new GLTFLoader();
+const studio = createStudio({
+  canvas, camera, scene, controls, loader, exit: leaveStudio,
+  focused: () => computerFocusActive || receiptFocusActive || profileCardFocusActive,
+});
+let outdoors = true;
+
+function walkInside() {
+  returnToPanorama();
+  gsap.killTweensOf([camera, camera.position, controls.target]);
+  studio.view(true);
+  updateWindowWeatherTexture(WINDOW_WEATHER_STATES[windowWeatherIndex]);
+}
+
+export function enter(view, light) {
+  outdoors = false;
+  if (light) setWindowWeatherState(light === "dusk" ? 1 : 0, false);
+  if (view === "walk" && !document.querySelector("#walk").disabled) walkInside();
+  else returnToPanorama();
+}
+
+function leaveStudio() {
+  returnToPanorama();
+  computerVideoElement?.pause();
+  if (musicControl?.getAttribute("aria-pressed") === "true") toggleMusicPlayback();
+  outdoors = true;
+  const key = WINDOW_WEATHER_STATES[windowWeatherIndex].key;
+  window.dispatchEvent(new CustomEvent("studio-exit", { detail: ["night","sunset"].includes(key) ? "dusk" : "day" }));
+}
+document.querySelector("#walk").onclick = walkInside;
+document.querySelector("#plan").onclick = returnToPanorama;
+document.querySelector("#outside").onclick = leaveStudio;
 loader.setMeshoptDecoder(MeshoptDecoder);
 
 function loadCriticalGLTF(key, url, onLoad, errorMessage) {
@@ -3664,6 +3716,10 @@ loader.load(
     scene.add(room);
 
     updateCriticalAssetProgress("room", 1);
+    const architecture = studio.install(room).catch(error => {
+      console.warn("Cottage unavailable, opening the original overview", error);
+      document.querySelector("#walk").disabled = true;
+    });
     try {
       await prepareCriticalRoomAssets(room);
     } catch (error) {
@@ -3671,11 +3727,13 @@ loader.load(
       console.error("Critical room preparation failed", error);
     }
 
+    await architecture;
     setLoadingProgress(100);
     const revealRoom = () => {
       // The complete scene is already rendered behind the loading overlay.
       // Reveal it without scaling individual assets into place.
       document.body.classList.add("is-ready");
+      window.dispatchEvent(new Event("studio-ready"));
 
     };
     if (reducedMotion) revealRoom();
@@ -3686,6 +3744,7 @@ loader.load(
     if (loadingTitle) loadingTitle.textContent = "房间暂时还没加载好";
     setLoadingStatus("房间加载失败，可能是网络连接或资源服务器暂时不可用。\n请刷新页面重试。", { showRetry: true, error: true });
     progressLabel.textContent = "模型加载失败";
+    window.dispatchEvent(new Event("studio-error"));
     console.error("Room model failed to load", error);
     failRoomLoadDiagnostic(roomModelDiagnostic, error);
   },
@@ -3923,7 +3982,7 @@ canvas.addEventListener("pointerup", (event) => {
         toggleContact();
         return;
       }
-      if (current.name.startsWith("Curtain")) {
+      if (current.name.startsWith("Curtain") || current.name === "Window_Glass") {
         markInteractionDiscovered("curtainWeather");
         cycleWindowWeather();
         return;
@@ -3980,6 +4039,7 @@ canvas.addEventListener("pointermove", (event) => {
         || current.name.startsWith("Profile_Card_")
         || current.name.startsWith("Contact_Mailbox")
         || current.name.startsWith("Curtain")
+        || current.name === "Window_Glass"
         || isTeaTableFood(current)
         || current.name.startsWith("TeaTable_OpalOrbLamp")
         || current.name.startsWith("Imported_Tea_Table_Lamp")
@@ -4007,8 +4067,12 @@ const clock = new THREE.Clock();
 
 function render() {
   const delta = clock.getDelta();
+  if (outdoors || document.hidden) {
+    requestAnimationFrame(render);
+    return;
+  }
   const elapsed = clock.elapsedTime;
-  controls.update(delta);
+  if (!studio.update(delta)) controls.update(delta);
   const sparkleSpeed = starCelebrationActive ? 5.2 : 1.45;
   const sparkleAmount = starCelebrationActive ? 0.24 : 0.075;
   starGlows.forEach((glow, index) => {
@@ -4047,9 +4111,9 @@ render();
 
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
-  if (!computerFocusActive && !receiptFocusActive && !profileCardFocusActive) setCameraForViewport();
+  if (!studio.walking && !computerFocusActive && !receiptFocusActive && !profileCardFocusActive) setCameraForViewport();
   else camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+  renderer.setPixelRatio(pixelRatio());
   updateComputerFullscreenButtonPosition();
 });

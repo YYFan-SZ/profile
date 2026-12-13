@@ -3,11 +3,58 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#eee6f4" />
-    <title>3D房间</title>
+    <meta name="theme-color" content="#263d38" />
+    <title>湖畔创作小屋 · ZhengYifan</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/cottage/cottage.css" />
   </head>
   <body>
-    <main class="room-shell">
+    <section id="garden" aria-label="湖畔创作小屋外景">
+      <div class="garden-view">
+        <picture>
+          <source media="(max-aspect-ratio: 4/5)" srcset="/src/cottage/mobile-day.webp" />
+          <img fetchpriority="high" src="/src/cottage/day.webp" alt="湖畔草地上的小屋，青绿色屋顶下有圆窗和拱形木门" />
+        </picture>
+        <picture class="blue-hour">
+          <source media="(max-aspect-ratio: 4/5)" srcset="/src/cottage/mobile-dusk.webp" />
+          <img fetchpriority="low" src="/src/cottage/dusk.webp" alt="" />
+        </picture>
+        <button id="door" type="button" aria-label="打开木门，走进小屋"><i></i></button>
+      </div>
+      <a class="garden-back" href="/">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>返回作品集
+      </a>
+      <div class="times" role="group" aria-label="外景时间">
+        <button type="button" aria-pressed="true" data-time="day">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>日间
+        </button>
+        <button type="button" aria-pressed="false" data-time="dusk">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A9 9 0 0 1 9.5 3.5a8.9 8.9 0 1 0 11 11Z"/></svg>傍晚
+        </button>
+      </div>
+      <footer class="garden-caption">
+        <div>
+          <small lang="en">YIFAN’S LAKESIDE STUDIO</small>
+          <h1>湖畔创作小屋</h1>
+        </div>
+        <div class="garden-actions">
+          <button id="enter" type="button">
+            <span>走进小屋</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+          </button>
+          <button id="open-plan" type="button">俯瞰全景</button>
+          <div id="arrival" role="status"></div>
+        </div>
+      </footer>
+    </section>
+    <main class="room-shell" inert>
+      <nav class="studio-views" aria-label="小屋视角">
+        <button type="button" id="outside">回到屋外</button>
+        <button type="button" id="walk" aria-pressed="false">第一视角</button>
+        <button type="button" id="plan" aria-pressed="false">全景</button>
+      </nav>
+      <div id="directions">拖动环顾 · WASD 或方向键走动</div>
+      <button id="thumbstick" type="button" aria-label="拖动摇杆行走"><i></i></button>
       <canvas id="room-canvas" aria-label="3D房间"></canvas>
       <video
         id="computer-video-player"
@@ -73,7 +120,7 @@
       </div>
 
       <nav class="room-controls" aria-label="房间快捷控制">
-        <a class="room-control room-control--home" href="https://www.zhengyifan.homes/" aria-label="返回个人简历网站" title="返回个人简历">
+        <a class="room-control room-control--home" href="/" aria-label="返回个人简历网站" title="返回个人简历">
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <path d="M13 7H7v18h6" />
             <path d="M19 11l-5 5 5 5M14 16h12" />
@@ -176,6 +223,6 @@
         </div>
       </section>
     </main>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/cottage/arrival.js"></script>
   </body>
 </html>
