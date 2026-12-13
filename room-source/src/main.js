@@ -5,6 +5,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
+import { createGarden } from "./cottage/orbit.js";
 import { createStudio } from "./cottage/studio.js";
 
 const canvas = document.querySelector("#room-canvas");
@@ -424,8 +425,8 @@ roomAudio.addEventListener("pause", () => updateMusicPlaybackUI(false));
 roomAudio.addEventListener("ended", () => loadMusicTrack(currentMusicTrack + 1, true));
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(29, innerWidth / innerHeight, 0.1, 120);
-const panoramaCameraTarget = new THREE.Vector3(-.65, 1.65, 3.65);
+const camera = new THREE.PerspectiveCamera(29, innerWidth / innerHeight, 0.1, 650);
+const panoramaCameraTarget = new THREE.Vector3(.15, 2.4, 2.2);
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
 
 const pixelRatio = () => Math.min(devicePixelRatio, 1.8, Math.sqrt(2800000 / (innerWidth * innerHeight)));
@@ -2937,7 +2938,7 @@ controls.enableZoom = false;
 controls.zoomSpeed = 0.85;
 controls.minDistance = 8.5;
 controls.maxDistance = 70;
-controls.minPolarAngle = 0.72;
+controls.minPolarAngle = 0.22;
 controls.maxPolarAngle = 1.38;
 controls.minAzimuthAngle = -0.15;
 controls.maxAzimuthAngle = 1.38;
@@ -3415,13 +3416,13 @@ canvas.addEventListener(
 );
 
 function panoramaPose() {
-  // Fit the deck and mailbox as well as the walls in narrow portrait windows.
+  // Fit the plinth and mailbox as well as the walls in narrow portrait windows.
   const fov = THREE.MathUtils.clamp(31 / camera.aspect, 30, 58);
-  const halfHeight = Math.max(12.4, 15.45 / camera.aspect);
+  const halfHeight = Math.max(10.5, 13.85 / camera.aspect);
   const distance = halfHeight / Math.tan(THREE.MathUtils.degToRad(fov / 2)) + 3;
   controls.maxDistance = Math.max(70, distance + 6);
-  camera.far = Math.max(120, distance + 35);
-  const position = new THREE.Vector3(.48,.51,.77).setLength(distance).add(panoramaCameraTarget);
+  camera.far = Math.max(650, distance + 35);
+  const position = new THREE.Vector3(.47,.63,.73).setLength(distance).add(panoramaCameraTarget);
   return {position, fov};
 }
 
@@ -3437,8 +3438,9 @@ setCameraForViewport();
 controls.update();
 
 const loader = new GLTFLoader();
+const garden = createGarden({scene, loader, renderer, sun});
 const studio = createStudio({
-  canvas, camera, scene, controls, loader, exit: leaveStudio,
+  canvas, camera, scene, controls, garden, exit: leaveStudio,
   focused: () => computerFocusActive || receiptFocusActive || profileCardFocusActive,
 });
 let outdoors = true;
@@ -3450,9 +3452,13 @@ function walkInside() {
   updateWindowWeatherTexture(WINDOW_WEATHER_STATES[windowWeatherIndex]);
 }
 
-export function enter(view, light) {
+export function setExteriorTime(time) {
+  const index = time === "dusk" ? 1 : 0;
+  if (outdoors && index !== windowWeatherIndex) setWindowWeatherState(index, false);
+}
+
+export function enter(view) {
   outdoors = false;
-  if (light) setWindowWeatherState(light === "dusk" ? 1 : 0, false);
   if (view === "walk" && !document.querySelector("#walk").disabled) walkInside();
   else returnToPanorama();
 }
@@ -3462,6 +3468,7 @@ function leaveStudio() {
   computerVideoElement?.pause();
   if (musicControl?.getAttribute("aria-pressed") === "true") toggleMusicPlayback();
   outdoors = true;
+  garden.change("garden");
   const key = WINDOW_WEATHER_STATES[windowWeatherIndex].key;
   window.dispatchEvent(new CustomEvent("studio-exit", { detail: ["night","sunset"].includes(key) ? "dusk" : "day" }));
 }
@@ -3730,8 +3737,12 @@ loader.load(
     await architecture;
     setLoadingProgress(100);
     const revealRoom = () => {
-      // The complete scene is already rendered behind the loading overlay.
-      // Reveal it without scaling individual assets into place.
+      if (garden.ready) {
+        renderer.shadowMap.needsUpdate = true;
+        garden.update(garden.camera, clock.elapsedTime, 0);
+        renderer.render(scene, garden.camera);
+        document.getElementById("garden").dataset.live = "";
+      }
       document.body.classList.add("is-ready");
       window.dispatchEvent(new Event("studio-ready"));
 
@@ -4067,12 +4078,20 @@ const clock = new THREE.Clock();
 
 function render() {
   const delta = clock.getDelta();
-  if (outdoors || document.hidden) {
+  if (document.hidden || !document.body.classList.contains("is-ready")) {
     requestAnimationFrame(render);
     return;
   }
   const elapsed = clock.elapsedTime;
+  if (outdoors) {
+    if (garden.ready && garden.update(garden.camera, elapsed, delta)) {
+      renderer.render(scene, garden.camera);
+    }
+    requestAnimationFrame(render);
+    return;
+  }
   if (!studio.update(delta)) controls.update(delta);
+  garden.update(camera, elapsed, delta);
   const sparkleSpeed = starCelebrationActive ? 5.2 : 1.45;
   const sparkleAmount = starCelebrationActive ? 0.24 : 0.075;
   starGlows.forEach((glow, index) => {
@@ -4110,6 +4129,7 @@ function render() {
 render();
 
 addEventListener("resize", () => {
+  garden.resize();
   camera.aspect = innerWidth / innerHeight;
   if (!studio.walking && !computerFocusActive && !receiptFocusActive && !profileCardFocusActive) setCameraForViewport();
   else camera.updateProjectionMatrix();

@@ -1,7 +1,4 @@
 import * as THREE from "three";
-import shellUrl from "./studio.glb?url";
-import lake from "./lake.webp";
-import dusk from "./lake-dusk.webp";
 
 // Bounds in the original room's coordinate system, padded for a walking camera.
 // Desk, chair, keys + turntable, cabinets, plush, coffee table and armchair.
@@ -47,62 +44,17 @@ function floorShadows() {
   return plane;
 }
 
-export function createStudio({canvas,camera,controls,scene,loader,focused,exit}) {
-  let walking = false, shell, pointer, thumb, door;
+export function createStudio({canvas,camera,controls,scene,garden,focused,exit}) {
+  let walking = false, pointer, thumb, door;
   const keys = new Set();
   const joystick = new THREE.Vector2();
   const origin = new THREE.Vector3(1.45,3.43,8.84);
   const aim = new THREE.Euler(-.124,.297,0,"YXZ");
   const coarse = matchMedia("(pointer: coarse), (max-width:820px)");
   const stick = $("thumbstick");
-  const background = new THREE.Mesh(new THREE.SphereGeometry(76,56,28),
-    new THREE.MeshBasicMaterial({side:THREE.BackSide,toneMapped:false,depthWrite:false}));
-  background.geometry.scale(-1,1,1);
-  background.material.side = THREE.FrontSide;
-  background.rotation.y = -Math.PI/2;
-  background.visible = false;
-  background.renderOrder = -10;
-  scene.add(background);
-  const panoramas = new Map();
-  function weather(key) {
-    const src = ["sunset","night"].includes(key) ? dusk : lake;
-    if (!panoramas.has(src)) {
-      const tex = new THREE.TextureLoader().load(src);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      panoramas.set(src,tex);
-    }
-    background.material.map = panoramas.get(src);
-    background.material.color.set({rain:0x9cabbc,night:0x8f96bb,sunset:0xffe7dc}[key] ?? 0xffffff);
-    background.material.needsUpdate = true;
-  }
-
   async function install(room) {
-    const {scene: building} = await loader.loadAsync(shellUrl);
-    const colors = {boards:0xd89e6c,oak:0xae6e3c,lime:0xf2dfc4,brass:0x84562b,clay:0xbd6234,glass:0xcadfe6,wall:0xdec5df};
-    const wall = room.getObjectByName("Back_Wall")?.material?.color;
-    const materials = {};
-    building.traverse(o => {
-      if (!o.isMesh) return;
-      const [part, kind] = o.name.split("_");
-      const pane = kind === "glass";
-      o.visible = part === "base";
-      if (part === "door") door = o;
-      o.material = materials[kind] ??= new THREE.MeshStandardMaterial({
-        color: kind === "wall" && wall ? wall : colors[kind],
-        side: THREE.DoubleSide, flatShading:true,
-        roughness: pane ? .14 : .76, metalness:kind === "brass" ? .6 : 0,
-        transparent:pane, opacity:pane ? .09 : 1, depthWrite:!pane,
-      });
-      o.receiveShadow = !pane;
-    });
-    // Only the architectural pieces are replaced. Leave interactive groups attached.
-    for (const name of ["Back_Crown", "Back_Crown_Highlight", "Back_Wall", "Base_Lower",
-      "Base_Upper", "Left_Crown", "Left_Crown_Highlight", "Left_Wall"]) {
-      room.getObjectByName(name)?.removeFromParent();
-    }
-    scene.add(building, floorShadows());
-    shell = building;
-    weather("day");
+    door = await garden.install(room);
+    scene.add(floorShadows());
   }
   function resetThumb() {
     thumb = null;
@@ -115,15 +67,12 @@ export function createStudio({canvas,camera,controls,scene,loader,focused,exit})
   }
   function view(first) {
     stop();
-    walking = first && !!shell;
+    walking = first && garden.ready;
     document.body.classList.toggle("walking",walking);
     $("walk").setAttribute("aria-pressed",String(walking));
     $("plan").setAttribute("aria-pressed",String(!walking));
     controls.enabled = !walking;
-    background.visible = walking;
-    shell?.traverse(o => {
-      if (o.isMesh && !o.name.startsWith("base_")) o.visible = walking;
-    });
+    garden.change(walking ? "walk" : "plan");
     if (walking) {
       $("directions").textContent = coarse.matches ? "滑动环顾 · 拖动右下角摇杆走动" : "拖动环顾 · WASD 或方向键走动";
       origin.set(1.45,3.43,8.84);
@@ -138,7 +87,6 @@ export function createStudio({canvas,camera,controls,scene,loader,focused,exit})
     camera.getWorldDirection(controls.target).multiplyScalar(10).add(origin);
     const fov = camera.aspect < 1 ? 78 : 65;
     if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    background.position.copy(origin);
   }
   const motionKeys = new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"]);
   window.addEventListener("keydown",e => {
@@ -199,5 +147,5 @@ export function createStudio({canvas,camera,controls,scene,loader,focused,exit})
     pose();
     return true;
   }
-  return {install,view,weather,update,get walking(){return walking;}};
+  return {install,view,weather:garden.light,update,get walking(){return walking;}};
 }

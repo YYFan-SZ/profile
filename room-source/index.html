@@ -5,19 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#263d38" />
     <title>湖畔创作小屋 · ZhengYifan</title>
-    <link rel="stylesheet" href="/src/style.css" />
-    <link rel="stylesheet" href="/src/cottage/cottage.css" />
+    <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/cottage/cottage.css" />
   </head>
   <body>
+    <canvas id="room-canvas" aria-label="3D 湖畔小屋"></canvas>
     <section id="garden" aria-label="湖畔创作小屋外景">
-      <div class="garden-view">
+      <div class="garden-view" tabindex="0" aria-label="拖动旋转，滚轮缩放，双击空白处复位" role="group">
         <picture>
-          <source media="(max-aspect-ratio: 4/5)" srcset="/src/cottage/mobile-day.webp" />
-          <img fetchpriority="high" src="/src/cottage/day.webp" alt="湖畔草地上的小屋，青绿色屋顶下有圆窗和拱形木门" />
+          <source media="(max-aspect-ratio: 4/5)" srcset="./src/cottage/mobile-day.webp" />
+          <img fetchpriority="high" src="./src/cottage/day.webp" alt="湖畔草地上的小屋，青绿色屋顶下有圆窗和拱形木门" />
         </picture>
         <picture class="blue-hour">
-          <source media="(max-aspect-ratio: 4/5)" srcset="/src/cottage/mobile-dusk.webp" />
-          <img fetchpriority="low" src="/src/cottage/dusk.webp" alt="" />
+          <source media="(max-aspect-ratio: 4/5)" srcset="./src/cottage/mobile-dusk.webp" />
+          <img fetchpriority="low" src="./src/cottage/dusk.webp" alt="" />
         </picture>
         <button id="door" type="button" aria-label="打开木门，走进小屋"><i></i></button>
       </div>
@@ -32,20 +33,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A9 9 0 0 1 9.5 3.5a8.9 8.9 0 1 0 11 11Z"/></svg>傍晚
         </button>
       </div>
-      <footer class="garden-caption">
-        <div>
-          <small lang="en">YIFAN’S LAKESIDE STUDIO</small>
-          <h1>湖畔创作小屋</h1>
-        </div>
-        <div class="garden-actions">
-          <button id="enter" type="button">
-            <span>走进小屋</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
-          </button>
-          <button id="open-plan" type="button">俯瞰全景</button>
-          <div id="arrival" role="status"></div>
-        </div>
-      </footer>
+      <div id="arrival" role="status"></div>
     </section>
     <main class="room-shell" inert>
       <nav class="studio-views" aria-label="小屋视角">
@@ -55,7 +43,6 @@
       </nav>
       <div id="directions">拖动环顾 · WASD 或方向键走动</div>
       <button id="thumbstick" type="button" aria-label="拖动摇杆行走"><i></i></button>
-      <canvas id="room-canvas" aria-label="3D房间"></canvas>
       <video
         id="computer-video-player"
         class="computer-video-player"
@@ -223,6 +210,19 @@
         </div>
       </section>
     </main>
-    <script type="module" src="/src/cottage/arrival.js"></script>
+    <script type="module">
+      if (location.protocol === "file:") {
+        const site = "https://www.zhengyifan.homes/";
+        document.querySelectorAll('a[href="/"]').forEach(link => link.href = site);
+        const local = document.createElement("script");
+        local.src = "./.offline/room.js";
+        local.onerror = () => {
+          document.querySelector("#arrival").textContent = "本地预览包加载失败，请重新生成离线版本";
+        };
+        document.head.appendChild(local);
+      } else {
+        import("./src/cottage/arrival.js");
+      }
+    </script>
   </body>
 </html>

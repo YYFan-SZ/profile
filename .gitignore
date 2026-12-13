@@ -20,6 +20,7 @@ code.txt
 
 # Built by room-source before Next.js builds the live site.
 /public/room-engine/
+/room-source/.offline/
 
 # Temporary intermediate files created while optimizing the 3D room models.
 /room-source/.model-opt-temp/
